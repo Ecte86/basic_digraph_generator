@@ -24,7 +24,9 @@ When input comes from stdin, output remains on stdout.
 Input lines must begin with a line number. The input can contain ordinary
 fall-through code as well as `GOTO`, `GOSUB`, `IF ... THEN <line>`, and
 `ON ... GOTO/GOSUB <line>, <line>, ...`. `END`, `STOP`, and `RETURN` are
-treated as terminal lines.
+treated as terminal lines. QBasic apostrophe comments and `REM` comments are
+ignored when looking for control-flow keywords; apostrophes inside strings are
+preserved.
 
 For conditional lines, the branch to the `THEN` target is labelled with the
 condition and the fall-through edge is labelled with its comparison inverse;

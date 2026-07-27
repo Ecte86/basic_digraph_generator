@@ -79,12 +79,47 @@ static int same_word(const char *at, const char *word) {
     return !isalnum((unsigned char)at[length]) && at[length] != '_';
 }
 
-/* Find the first occurrence of a keyword outside BASIC string literals. */
-static const char *find_word(const char *text, const char *word) {
+/*
+ * Find the end of the part of a BASIC line that can contain statements.
+ *
+ * QBASIC uses an apostrophe to start a comment anywhere outside a string.
+ * REM starts a comment when it begins a statement (at the start of the line
+ * or after a statement separator).  Keeping this logic here means all of the
+ * control-flow keyword searches agree about what is executable source.
+ */
+static const char *comment_start(const char *text) {
     int in_string = 0;
+    int statement_start = 1;
     for (const char *p = text; *p; ++p) {
         if (*p == '"') {
             if (in_string && p[1] == '"') {
+                /* BASIC escapes a quote in a string by doubling it. */
+                ++p;
+            } else {
+                in_string = !in_string;
+            }
+            continue;
+        }
+        if (in_string) continue;
+        if (*p == '\'') return p;
+        if (*p == ':') {
+            statement_start = 1;
+            continue;
+        }
+        if (statement_start && same_word(p, "REM")) return p;
+        if (!isspace((unsigned char)*p)) statement_start = 0;
+    }
+    return NULL;
+}
+
+/* Find the first occurrence of a keyword outside strings and comments. */
+static const char *find_word(const char *text, const char *word) {
+    const char *end = comment_start(text);
+    if (!end) end = text + strlen(text);
+    int in_string = 0;
+    for (const char *p = text; p < end; ++p) {
+        if (*p == '"') {
+            if (in_string && p + 1 < end && p[1] == '"') {
                 /* BASIC escapes a quote in a string by doubling it. */
                 ++p;
             } else {
