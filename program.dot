@@ -1,0 +1,14 @@
+digraph basic_program {
+  rankdir=TB;
+  node [shape=box, fontname="monospace"];
+  line_10 [label="10: PRINT \"HELLO\""];
+  line_15 [label="15: A=A+1"];
+  line_20 [label="20: IF A=5 THEN 50"];
+  line_30 [label="30: GOTO 10"];
+  line_50 [label="50: END"];
+  line_10 -> line_15;
+  line_15 -> line_20;
+  line_20 -> line_50 [label="A=5"];
+  line_20 -> line_30 [label="A<>5"];
+  line_30 -> line_10;
+}
