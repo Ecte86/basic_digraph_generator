@@ -79,11 +79,23 @@ static int same_word(const char *at, const char *word) {
     return !isalnum((unsigned char)at[length]) && at[length] != '_';
 }
 
-/* Find the first occurrence of a keyword in a line of BASIC source. */
+/* Find the first occurrence of a keyword outside BASIC string literals. */
 static const char *find_word(const char *text, const char *word) {
-    for (const char *p = text; *p; ++p)
+    int in_string = 0;
+    for (const char *p = text; *p; ++p) {
+        if (*p == '"') {
+            if (in_string && p[1] == '"') {
+                /* BASIC escapes a quote in a string by doubling it. */
+                ++p;
+            } else {
+                in_string = !in_string;
+            }
+            continue;
+        }
+        if (in_string) continue;
         if ((p == text || !isalnum((unsigned char)p[-1])) && same_word(p, word))
             return p;
+    }
     return NULL;
 }
 
