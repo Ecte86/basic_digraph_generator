@@ -30,13 +30,32 @@ typedef struct {
     size_t capacity;
 } EdgeList;
 
-/* Report a fatal error consistently and stop before producing partial output. */
-static void die(const char *message) {
+/**
+ * Report an error to stderr and continue.
+ * @param message The error message to print.
+ */
+static void print_error(const char *message) {
     fprintf(stderr, "basic-digraph: %s\n", message);
+}
+
+/**
+ * Report a fatal error to stderr and stop before producing partial
+ * output.
+ * @param message The error message to print.
+ * @return Never returns.
+ */
+static void die(const char *message) {
+    print_error(message);
     exit(EXIT_FAILURE);
 }
 
-/* Allocate an independent copy for strings owned by the program or edge list. */
+/**
+ * Copy a string, allocating memory for it.
+ *
+ *
+ * @param value The string to copy.
+ * @return A pointer to the copy.
+ */
 static char *copy_string(const char *value) {
     size_t length = strlen(value) + 1;
     char *copy = malloc(length);
@@ -45,7 +64,13 @@ static char *copy_string(const char *value) {
     return copy;
 }
 
-/* Append a source line, growing the array geometrically as needed. */
+/**
+ * Append a source line, growing the array geometrically as needed.
+ *
+ * @param program The program to add to.
+ * @param number The line number.
+ * @param text The line text.
+ */
 static void add_line(Program *program, long number, const char *text) {
     if (program->count == program->capacity) {
         size_t next = program->capacity ? program->capacity * 2 : 32;
@@ -54,10 +79,20 @@ static void add_line(Program *program, long number, const char *text) {
         program->items = items;
         program->capacity = next;
     }
-    program->items[program->count++] = (BasicLine){number, copy_string(text)};
+    program->items[program->count++] = (BasicLine){
+        .number = number,
+        .text = copy_string(text)
+    };
 }
 
-/* Add an edge unless the same pair of line numbers is already present. */
+/**
+ * Add an edge unless the same pair of line numbers is already present.
+ *
+ * @param edges The edge list.
+ * @param from The line number of the edge's source.
+ * @param to The line number of the edge's destination.
+ * @param label The edge's label.
+ */
 static void add_edge(EdgeList *edges, long from, long to, const char *label) {
     for (size_t i = 0; i < edges->count; ++i)
         if (edges->items[i].from == from && edges->items[i].to == to) return;
@@ -69,23 +104,35 @@ static void add_edge(EdgeList *edges, long from, long to, const char *label) {
         edges->items = items;
         edges->capacity = next;
     }
-    edges->items[edges->count++] = (Edge){from, to, label ? copy_string(label) : NULL};
+    edges->items[edges->count++] = (Edge){
+        from, to, label ? copy_string(label) : NULL
+    };
 }
 
-/* Match a BASIC keyword without matching the same letters inside an identifier. */
+/**
+ * Match a BASIC keyword without matching the same letters inside an
+ * identifier.
+ *
+ * @param at The string to search.
+ * @param word The word to match.
+ * @return 1 if the word matches, 0 otherwise.
+ */
 static int same_word(const char *at, const char *word) {
     size_t length = strlen(word);
     if (strncasecmp(at, word, length) != 0) return 0;
     return !isalnum((unsigned char)at[length]) && at[length] != '_';
 }
 
-/*
+/**
  * Find the end of the part of a BASIC line that can contain statements.
  *
  * QBASIC uses an apostrophe to start a comment anywhere outside a string.
  * REM starts a comment when it begins a statement (at the start of the line
  * or after a statement separator).  Keeping this logic here means all of the
  * control-flow keyword searches agree about what is executable source.
+ *
+ * @param text The BASIC line to search.
+ * @return The first character after the comment.
  */
 static const char *comment_start(const char *text) {
     int in_string = 0;
@@ -112,7 +159,13 @@ static const char *comment_start(const char *text) {
     return NULL;
 }
 
-/* Find the first occurrence of a keyword outside strings and comments. */
+/**
+ * Find the first occurrence of a keyword outside strings and comments.
+ *
+ * @param text The text to search.
+ * @param word The word to search for.
+ * @return The first occurrence of the word, or NULL if not found.
+ */
 static const char *find_word(const char *text, const char *word) {
     const char *end = comment_start(text);
     if (!end) end = text + strlen(text);
@@ -134,7 +187,15 @@ static const char *find_word(const char *text, const char *word) {
     return NULL;
 }
 
-/* Read a line number or branch target, allowing whitespace before the number. */
+/**
+ * Read a line number or branch target, allowing whitespace before the
+ * number.
+ *
+ * @param p pointer to the start of the number
+ * @param number pointer to the long to store the number in
+ * @return pointer to the first character after the number, or NULL if the
+ * number is invalid
+ */
 static const char *read_number(const char *p, long *number) {
     char *end;
     while (isspace((unsigned char)*p)) ++p;
@@ -145,8 +206,17 @@ static const char *read_number(const char *p, long *number) {
     return end;
 }
 
-/* Parse one target, or a comma-separated target list used by ON ... GOTO. */
-static void add_targets_after(const char *p, long from, EdgeList *edges, int comma_list,
+/**
+ * Parse one target, or a comma-separated target list used by ON ... GOTO.
+ *
+ * @param p pointer to the start of the target
+ * @param edges pointer to the list of edges
+ * @param comma_list true if the target list is comma-separated
+ * @param label the label of the target, or NULL if the target is unnamed
+ *
+ */
+static void add_targets_after(const char *p, long from, EdgeList *edges,
+                              int comma_list,
                               const char *label) {
     long target;
     p = read_number(p, &target);
@@ -163,7 +233,14 @@ static void add_targets_after(const char *p, long from, EdgeList *edges, int com
     }
 }
 
-/* Remove spaces from an IF condition for compact edge labels such as A<5. */
+/**
+ * Remove spaces from an IF condition for compact edge labels
+ * such as A<5.
+ *
+ * @param start start of the condition
+ * @param end end of the condition
+ * @return the compacted condition
+ */
 static char *compact_condition(const char *start, const char *end) {
     size_t length = 0;
     for (const char *p = start; p < end; ++p)
@@ -177,7 +254,13 @@ static char *compact_condition(const char *start, const char *end) {
     return condition;
 }
 
-/* Produce the condition for the fall-through edge of a simple comparison. */
+/**
+ * Produce the condition for the fall-through edge of a simple
+ * comparison.
+ *
+ * @param condition the condition to negate
+ * @return the negated condition
+ */
 static char *negate_condition(const char *condition) {
     const char *operator = strpbrk(condition, "<>=");
     if (!operator) {
@@ -190,24 +273,45 @@ static char *negate_condition(const char *condition) {
 
     const char *replacement;
     size_t operator_length;
-    if (operator[0] == '<' && operator[1] == '=') { replacement = ">"; operator_length = 2; }
-    else if (operator[0] == '>' && operator[1] == '=') { replacement = "<"; operator_length = 2; }
-    else if (operator[0] == '<' && operator[1] == '>') { replacement = "="; operator_length = 2; }
-    else if (operator[0] == '<') { replacement = ">="; operator_length = 1; }
-    else if (operator[0] == '>') { replacement = "<="; operator_length = 1; }
-    else { replacement = "<>"; operator_length = 1; }
+    if (operator[0] == '<' && operator[1] == '=') {
+        replacement = ">";
+        operator_length = 2;
+    } else if (operator[0] == '>' && operator[1] == '=') {
+        replacement = "<";
+        operator_length = 2;
+    } else if (operator[0] == '<' && operator[1] == '>') {
+        replacement = "=";
+        operator_length = 2;
+    } else if (operator[0] == '<') {
+        replacement = ">=";
+        operator_length = 1;
+    } else if (operator[0] == '>') {
+        replacement = "<=";
+        operator_length = 1;
+    } else {
+        replacement = "<>";
+        operator_length = 1;
+    }
 
-    size_t prefix_length = (size_t)(operator - condition);
+    size_t prefix_length = (size_t) (operator - condition);
     size_t suffix_length = strlen(operator + operator_length);
     size_t length = prefix_length + strlen(replacement) + suffix_length + 1;
     char *result = malloc(length);
     if (!result) die("out of memory");
     memcpy(result, condition, prefix_length);
     strcpy(result + prefix_length, replacement);
-    strcpy(result + prefix_length + strlen(replacement), operator + operator_length);
+    strcpy(result + prefix_length + strlen(replacement),
+           operator + operator_length);
     return result;
 }
-/* Convert BASIC statements into explicit and implicit control-flow edges. */
+
+/**
+ * Convert BASIC statements into explicit and implicit control-flow
+ * edges.
+ *
+ * @param program The program to parse
+ * @param edges The list of edges to populate
+ */
 static void parse_edges(const Program *program, EdgeList *edges) {
     for (size_t i = 0; i < program->count; ++i) {
         const BasicLine *line = &program->items[i];
@@ -215,7 +319,8 @@ static void parse_edges(const Program *program, EdgeList *edges) {
         const char *gosub_word = find_word(line->text, "GOSUB");
         const char *then_word = find_word(line->text, "THEN");
         const char *on_word = find_word(line->text, "ON");
-        int has_unconditional_goto = goto_word && !then_word && (!on_word || on_word > goto_word);
+        int has_unconditional_goto =
+                goto_word && !then_word && (!on_word || on_word > goto_word);
         int has_terminal = find_word(line->text, "END") ||
                            find_word(line->text, "STOP") ||
                            find_word(line->text, "RETURN");
@@ -233,8 +338,12 @@ static void parse_edges(const Program *program, EdgeList *edges) {
         if (on_word) {
             const char *on_goto = find_word(on_word, "GOTO");
             const char *on_gosub = find_word(on_word, "GOSUB");
-            if (on_goto) add_targets_after(on_goto + 4, line->number, edges, 1, NULL);
-            else if (on_gosub) add_targets_after(on_gosub + 5, line->number, edges, 1, NULL);
+            if (on_goto)
+                add_targets_after(on_goto + 4, line->number, edges, 1,
+                                  NULL);
+            else if (on_gosub)
+                add_targets_after(
+                    on_gosub + 5, line->number, edges, 1, NULL);
         } else if (goto_word && !then_word) {
             add_targets_after(goto_word + 4, line->number, edges, 0, NULL);
         }
@@ -250,13 +359,20 @@ static void parse_edges(const Program *program, EdgeList *edges) {
 
         /* IF branches and GOSUB calls return to the next source line. */
         if (i + 1 < program->count && !has_unconditional_goto && !has_terminal)
-            add_edge(edges, line->number, program->items[i + 1].number, false_label);
+            add_edge(edges, line->number, program->items[i + 1].number,
+                     false_label);
         free(true_label);
         free(false_label);
     }
 }
 
-/* Write a quoted DOT string, escaping characters meaningful to Graphviz. */
+/**
+ * Write a quoted DOT string, escaping characters meaningful to
+ * Graphviz.
+ *
+ * @param out  The output file.
+ * @param text The string to emit.
+ */
 static void print_dot_string(FILE *out, const char *text) {
     fputc('"', out);
     for (; *text; ++text) {
@@ -267,29 +383,46 @@ static void print_dot_string(FILE *out, const char *text) {
     fputc('"', out);
 }
 
-/* Emit one source line as a Graphviz node. */
+/**
+ * Emit one source line as a Graphviz node.
+ *
+ * @param out  The output file.
+ * @param number The line number.
+ * @param text The line text.
+ */
 static void print_node(FILE *out, long number, const char *text) {
     fprintf(out, "  line_%ld [label=", number);
     print_dot_string(out, text);
     fprintf(out, "];\n");
 }
 
-/* Emit the complete directed graph. */
-static void write_dot(FILE *out, const Program *program, const EdgeList *edges) {
-    fprintf(out, "digraph basic_program {\n  rankdir=TB;\n  node [shape=box, fontname=\"monospace\"];\n");
+/**
+ * Emit the complete directed graph.
+ *
+ * @param out  The output file.
+ * @param program The program.
+ * @param edges The edges.
+ */
+static void write_dot(FILE *out, const Program *program,
+                      const EdgeList *edges) {
+    fprintf(
+        out,
+        "digraph basic_program {\n  rankdir=TB;\n  node [shape=box, fontname=\"monospace\"];\n");
     for (size_t i = 0; i < program->count; ++i) {
         int length = snprintf(NULL, 0, "%ld: %s", program->items[i].number,
                               program->items[i].text);
         if (length < 0) die("could not format node label");
-        char *label = malloc((size_t)length + 1);
+        char *label = malloc((size_t) length + 1);
         if (!label) die("out of memory");
-        snprintf(label, (size_t)length + 1, "%ld: %s", program->items[i].number,
+        snprintf(label, (size_t) length + 1, "%ld: %s",
+                 program->items[i].number,
                  program->items[i].text);
         print_node(out, program->items[i].number, label);
         free(label);
     }
     for (size_t i = 0; i < edges->count; ++i) {
-        fprintf(out, "  line_%ld -> line_%ld", edges->items[i].from, edges->items[i].to);
+        fprintf(out, "  line_%ld -> line_%ld", edges->items[i].from,
+                edges->items[i].to);
         if (edges->items[i].label) {
             fputs(" [label=", out);
             print_dot_string(out, edges->items[i].label);
@@ -300,12 +433,19 @@ static void write_dot(FILE *out, const Program *program, const EdgeList *edges) 
     fputs("}\n", out);
 }
 
-/* Replace the input extension with .dot for drag-and-drop/file-based use. */
+/**
+ * Replace the input extension with .dot for
+ * drag-and-drop/file-based use.
+ *
+ * @param input_name The input file name.
+ * @return The output file name.
+ */
 static char *default_output_name(const char *input_name) {
     const char *slash = strrchr(input_name, '/');
     const char *dot = strrchr(input_name, '.');
-    if (!dot || (slash && dot < slash) || dot == input_name) dot = input_name + strlen(input_name);
-    size_t prefix_length = (size_t)(dot - input_name);
+    if (!dot || (slash && dot < slash) || dot == input_name)
+        dot = input_name + strlen(input_name);
+    size_t prefix_length = (size_t) (dot - input_name);
     char *output_name = malloc(prefix_length + 5);
     if (!output_name) die("out of memory");
     memcpy(output_name, input_name, prefix_length);
@@ -313,28 +453,63 @@ static char *default_output_name(const char *input_name) {
     return output_name;
 }
 
-/* Print the command-line synopsis and the stdin/stdout defaults. */
+/**
+ * Print the command-line synopsis and the stdin/stdout defaults.
+ *
+ * @param out The output stream.
+ * @param name The program name.
+ */
 static void usage(FILE *out, const char *name) {
-    fprintf(out, "Usage: %s [-o OUTPUT] [INPUT]\n\n", name);
-    fputs("Convert numbered, line-based BASIC into a Graphviz directed graph.\n"
-          "INPUT defaults to stdin; OUTPUT defaults to stdout.\n", out);
+    fprintf(
+        out,
+        "Usage: %s [ -h || --help ] [-o OUTPUT] [INPUT]\n\n",
+        name);
+    fputs("Convert numbered, line-based BASIC into a "
+          "Graphviz directed graph"
+          ".\n\n", out);
+    fputs(
+        "Arguments:\n"
+        "  INPUT           input file (defaults to stdin)\n\n", out);
+    fputs("Options:\n"
+          "  -h, --help   print this message and exit\n"
+          "-o OUTPUT    output file (defaults to stdout)\n"
+          "Help supersedes any other option.\n", out);
 }
 
 int main(int argc, char **argv) {
     const char *input_name = NULL;
     const char *output_name = NULL;
+
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+        const char *arg = argv[i];
+
+        if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
             usage(stdout, argv[0]);
             return EXIT_SUCCESS;
-        } else if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+        }
+
+        if (strcmp(arg, "-o") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(
+                    stderr,
+                    "%s: option -o requires an argument.\n",
+                    argv[0]);
+                return EXIT_FAILURE;
+            }
             output_name = argv[++i];
-        } else if (argv[i][0] == '-') {
+            continue;
+        }
+
+        if (arg[0] == '-' && arg[1] != '\0') {
+            fprintf(stderr, "%s: unknown option: '%s'\n", argv[0], arg);
             usage(stderr, argv[0]);
             return EXIT_FAILURE;
-        } else if (!input_name) {
-            input_name = argv[i];
+        }
+
+        if (!input_name) {
+            input_name = arg;
         } else {
+            fprintf(stderr, "%s: too many input files\n", argv[0]);
             usage(stderr, argv[0]);
             return EXIT_FAILURE;
         }
@@ -342,7 +517,10 @@ int main(int argc, char **argv) {
 
     /* A filename is optional: no filename means that BASIC is read from stdin. */
     FILE *input = input_name ? fopen(input_name, "r") : stdin;
-    if (!input) { perror(input_name); return EXIT_FAILURE; }
+    if (!input) {
+        perror(input_name);
+        return EXIT_FAILURE;
+    }
     Program program = {0};
     char buffer[4096];
     unsigned long physical_line = 0;
@@ -355,16 +533,20 @@ int main(int argc, char **argv) {
         long number;
         const char *after_number = read_number(p, &number);
         if (!after_number) {
-            fprintf(stderr, "basic-digraph: invalid BASIC line %lu\n", physical_line);
+            fprintf(stderr, "basic-digraph: invalid BASIC line %lu\n",
+                    physical_line);
             return EXIT_FAILURE;
         }
         while (isspace((unsigned char)*after_number)) ++after_number;
-        char *end = (char *)after_number + strlen(after_number);
+        char *end = (char *) after_number + strlen(after_number);
         while (end > after_number && isspace((unsigned char)end[-1])) --end;
         *end = '\0';
         add_line(&program, number, after_number);
     }
-    if (ferror(input)) { perror(input_name ? input_name : "stdin"); return EXIT_FAILURE; }
+    if (ferror(input)) {
+        perror(input_name ? input_name : "stdin");
+        return EXIT_FAILURE;
+    }
     if (input_name) fclose(input);
 
     /* Parsing is separate from output so the graph can be written to any stream. */
@@ -377,7 +559,10 @@ int main(int argc, char **argv) {
         output_name = generated_output_name;
     }
     FILE *output = output_name ? fopen(output_name, "w") : stdout;
-    if (!output) { perror(output_name); return EXIT_FAILURE; }
+    if (!output) {
+        perror(output_name);
+        return EXIT_FAILURE;
+    }
     write_dot(output, &program, &edges);
     if (output_name) fclose(output);
     free(generated_output_name);
